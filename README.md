@@ -84,6 +84,8 @@ output/streamlit/
 
 This directory is ignored by Git.
 
+Use `保存连接设置` in the sidebar to persist Base URL, API key, and model to `scripts/config.json`. Use `保存设置` to persist the full local configuration, including size, quality, and output format.
+
 ## CLI Usage
 
 Generate:

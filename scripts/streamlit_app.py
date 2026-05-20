@@ -224,6 +224,32 @@ def load_config() -> Dict[str, str]:
     return {str(k): str(v) for k, v in raw.items() if v is not None}
 
 
+def save_config(settings: Dict[str, Any]) -> None:
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    config = {
+        "base_url": settings.get("base_url", ""),
+        "api_key": settings.get("api_key", ""),
+        "model": settings.get("model", ""),
+        "size": settings.get("size", "1024x1024"),
+        "quality": settings.get("quality", "medium"),
+        "output_format": settings.get("output_format", "png"),
+    }
+    CONFIG_PATH.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def save_connection_config(*, base_url: str, api_key: str, model: str) -> None:
+    config = load_config()
+    config.update(
+        {
+            "base_url": normalize_api_base(base_url),
+            "api_key": api_key.strip(),
+            "model": model.strip(),
+        }
+    )
+    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_PATH.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def load_history() -> List[Dict[str, Any]]:
     if not HISTORY_PATH.exists():
         return []
@@ -312,9 +338,32 @@ def normalize_api_base(base_url: str) -> str:
     return base_url.strip().rstrip("/")
 
 
-def make_size_selector() -> str:
-    preset = st.sidebar.selectbox("比例", list(RATIO_PRESETS.keys()), index=0)
+def parse_size(size: str) -> Optional[Tuple[int, int]]:
+    if "x" not in size:
+        return None
+    width, height = size.lower().split("x", 1)
+    if not width.isdigit() or not height.isdigit():
+        return None
+    return int(width), int(height)
+
+
+def make_size_selector(default_size: str = "1024x1024") -> str:
+    preset_names = list(RATIO_PRESETS.keys())
+    parsed_default = parse_size(default_size)
+    default_preset = "自定义"
+    if parsed_default is not None:
+        for name, size in RATIO_PRESETS.items():
+            if name != "自定义" and size == parsed_default:
+                default_preset = name
+                break
+    preset = st.sidebar.selectbox(
+        "比例",
+        preset_names,
+        index=preset_names.index(default_preset),
+    )
     default_width, default_height = RATIO_PRESETS[preset]
+    if preset == "自定义" and parsed_default is not None:
+        default_width, default_height = parsed_default
 
     if preset == "自定义":
         col_w, col_h = st.sidebar.columns(2)
@@ -551,9 +600,12 @@ def connection_panel(config: Dict[str, str]) -> Dict[str, Any]:
         "模型",
         value=config.get("model") or os.getenv("IMAGE_GEN_MODEL", image_gen.DEFAULT_MODEL),
     )
+    if st.sidebar.button("保存连接设置", use_container_width=True):
+        save_connection_config(base_url=base_url, api_key=api_key, model=model)
+        st.sidebar.success(f"已保存连接设置到 {CONFIG_PATH}")
 
     st.sidebar.header("输出")
-    size = make_size_selector()
+    size = make_size_selector(config.get("size", "1024x1024"))
     quality = st.sidebar.selectbox(
         "质量",
         ["medium", "low", "high", "auto"],
@@ -561,12 +613,19 @@ def connection_panel(config: Dict[str, str]) -> Dict[str, Any]:
         if config.get("quality", "medium") in {"medium", "low", "high", "auto"}
         else 0,
     )
-    output_format = st.sidebar.selectbox("格式", ["png", "jpeg", "webp"], index=0)
+    output_formats = ["png", "jpeg", "webp"]
+    output_format = st.sidebar.selectbox(
+        "格式",
+        output_formats,
+        index=output_formats.index(config.get("output_format", "png"))
+        if config.get("output_format", "png") in output_formats
+        else 0,
+    )
     n = st.sidebar.number_input("数量", min_value=1, max_value=10, value=1, step=1)
     background = st.sidebar.selectbox("背景", ["默认", "opaque", "transparent", "auto"], index=0)
     moderation = st.sidebar.selectbox("审核", ["默认", "auto", "low"], index=0)
 
-    return {
+    settings = {
         "base_url": normalize_api_base(base_url),
         "api_key": api_key.strip(),
         "model": model.strip(),
@@ -577,6 +636,10 @@ def connection_panel(config: Dict[str, str]) -> Dict[str, Any]:
         "background": None if background == "默认" else background,
         "moderation": None if moderation == "默认" else moderation,
     }
+    if st.sidebar.button("保存设置", use_container_width=True):
+        save_config(settings)
+        st.sidebar.success(f"已保存到 {CONFIG_PATH}")
+    return settings
 
 
 def prompt_panel(key_prefix: str) -> Tuple[str, Dict[str, Optional[str]], bool]:
