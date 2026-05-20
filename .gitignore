@@ -1,0 +1,37 @@
+# Local secrets and user configuration
+scripts/config.json
+.env
+.env.*
+!.env.example
+
+# Generated images and local history
+output/
+
+# Runtime logs
+*.log
+streamlit.log
+streamlit.err.log
+
+# Python cache/build artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local/editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Backups
+*.bak
